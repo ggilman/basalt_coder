@@ -344,6 +344,13 @@ def launch_opencode(project_dir, api_key, port):
     """Run OpenCode in the project folder; returns when it exits."""
     env = dict(os.environ)
     env["OPENCODE_CONFIG"] = paths.OPENCODE_CFG
+    # point OpenCode's config directory at our own app dir (strata-coder does
+    # the same): otherwise OpenCode also reads the user's global
+    # ~/.config/opencode config, and its provider/model settings win over the
+    # generated one - requests then go somewhere else entirely (the first-run
+    # 503 on 2026-12-10: the session used the user's Ollama at
+    # host.docker.internal:11434 instead of the local Basalt server)
+    env["OPENCODE_CONFIG_DIR"] = paths.APP_DIR
     cfg = util.read_json(paths.OPENCODE_CFG)
     if cfg is not None:
         env["OPENCODE_CONFIG_CONTENT"] = json.dumps(cfg)
