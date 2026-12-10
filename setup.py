@@ -150,6 +150,30 @@ def grade_legend(star="\u2605", fastest_icon=FASTEST_ICON, present_icon=PRESENT_
     ]
 
 
+def short_name(variant):
+    """the variant's name without its trailing parenthetical."""
+    return variant.get("title", variant.get("model", "")).rsplit(" (", 1)[0]
+
+
+# the isolation rows the GUI's two radio columns are built from: "local" is a
+# policy for OpenCode alone (the engine always runs in its container anyway),
+# "wsl" is Windows-only. Keep the values in sync with
+# localcode_lib.util.ISOLATION_CHOICES / ENGINE_ISOLATION_CHOICES.
+ISOLATION_GUI_ROWS = (
+    {"value": "none", "gui": "None", "allow_engine": True},
+    {"value": "local", "gui": "Local Only", "allow_engine": False},
+    {"value": "docker", "gui": "Docker", "allow_engine": True},
+    {"value": "podman", "gui": "Podman", "allow_engine": True},
+    {"value": "wsl", "gui": "WSL Containers", "allow_engine": True, "windows_only": True},
+)
+
+
+def isolation_rows_here():
+    """the GUI rows that apply on this OS."""
+    return [r for r in ISOLATION_GUI_ROWS
+            if not r.get("windows_only") or os.name == "nt"]
+
+
 def isolation_options():
     return [
         {"value": "none", "name": "none",
