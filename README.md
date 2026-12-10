@@ -69,11 +69,11 @@ the shortcut later with `basalt-coder -Alias`.
 | `basalt-coder -NoLaunch` | Sets up and starts the server only |
 | `basalt-coder -NoOpencode` | Server-only runs: no OpenCode check or install; the run ends with a hold window instead |
 | `basalt-coder -Stop` | Stops the Basalt server container |
-| `basalt-coder -Status` | Live dashboard of the running server: state, context, speed |
+| `basalt-coder -Status` | Opens the speed dashboard window (state, speed, context, GPU/VRAM/RAM bars) in the background; the command finishes, close the window to quit |
 | `basalt-coder -RotateApiKey` | Generates a fresh API key for the local server right away (the first run rotates every 90 days) |
 | `basalt-coder -Update` | Moves basalt-coder itself to its newest release |
 | `basalt-coder -Setup` | The setup menu, then installs and configures everything and stops |
-| `basalt-coder -NoGui` | Force the console setup menu |
+| `basalt-coder -NoGui` | Force the console interface instead of the GUI window (setup menu, `-Status` panel) |
 | `basalt-coder -DataDir E:\models` | Puts the model files somewhere specific |
 | `basalt-coder -Family qwen4 -Model NVFP4` | Overrides the automatic model choice |
 | `basalt-coder -Context 65536` / `-Port 8082` | Sets the context size and server port (default 8082 on this build) |
