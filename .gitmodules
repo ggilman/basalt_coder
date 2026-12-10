@@ -1,0 +1,4 @@
+[submodule "localcode_lib"]
+	Path = localcode_lib
+	Url = C:/Developer/basalt_coder/localcode_lib
+	Branch = main
