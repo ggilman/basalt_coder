@@ -70,7 +70,8 @@ def _container_name():
 
 
 def _image_tag(version):
-    return _brand.get().product + "-engine:" + util.sanitize_version_tag(version.lstrip("vV") or version)
+    # the tag keeps the version's own form ("v0.7.2"), sanitized for docker
+    return _brand.get().product + "-engine:" + util.sanitize_version_tag(version)
 
 
 def _platform_suffix():
@@ -317,6 +318,20 @@ class BasaltAdapter(engine_base.EngineAdapter):
                             "container_name": _container_name(), "archive_dir": None}
             except (OSError, subprocess.SubprocessError):
                 pass
+        # no usable state: any locally built image of ours counts (newest tag)
+        try:
+            proc = _docker(["images", _brand.get().product + "-engine",
+                            "--format", "{{.Tag}}"], timeout=60)
+            if proc.returncode == 0:
+                tags = [t.strip() for t in (proc.stdout or "").splitlines()
+                        if t.strip() and t.strip() != "<none>" and util.is_safe_version(t.strip())]
+                if tags:
+                    tags.sort(key=util.version_tuple, reverse=True)
+                    version = tags[0]
+                    return {"version": version, "image": _image_tag(version),
+                            "container_name": _container_name(), "archive_dir": None}
+        except (OSError, subprocess.SubprocessError):
+            pass
         return None
 
     def engine_binaries(self):

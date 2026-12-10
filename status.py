@@ -65,9 +65,9 @@ def resolve_port(cli, port):
         found = proc.get("port") or cli.server_mod.server_port(proc)
         if found:
             return found
-    from localcode_lib import constants
+    import bc_data
 
-    return cli.util.saved_setup_port(None, constants.DEFAULT_PORT)
+    return cli.util.saved_setup_port(None, bc_data.DEFAULT_PORT)
 
 
 def poll_once(port):
@@ -163,6 +163,6 @@ if __name__ == "__main__":
         except ValueError:
             pass
     cli, _server, _console, _util = _load_companions()
-    from localcode_lib import constants
+    import bc_data
 
-    show_status_panel(port or cli.util.saved_setup_port(None, constants.DEFAULT_PORT))
+    show_status_panel(port or cli.util.saved_setup_port(None, bc_data.DEFAULT_PORT))

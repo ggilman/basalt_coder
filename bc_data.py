@@ -14,6 +14,10 @@
 # speed_tok_s/prompt_tok_s (None when the engine publishes no figure for the
 # build), budget (part of the experts stream from the SSD below ~80 GB RAM).
 
+# Basalt's own default is 8080, but this machine runs something else there,
+# so basalt_coder defaults to 8082 (the setup menu can still change it).
+DEFAULT_PORT = 8082
+
 FAMILY_FLASH_NEXT = "flash-next"
 FAMILY_QWEN4 = "qwen4"
 FAMILY_QWEN38_27B = "qwen38-27b"

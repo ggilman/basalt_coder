@@ -465,7 +465,7 @@ def main():
         "context": args.context if args.context is not None else 0,
         "kv": args.kv or "",
         "data_dir": args.data_dir or "",
-        "port": args.port if args.port is not None else constants.DEFAULT_PORT,
+        "port": args.port if args.port is not None else bc_data.DEFAULT_PORT,
         "isolation": args.isolation or "",
         "isolation_specified": args.isolation is not None,
         "engine_isolation": args.engine_isolation or "",
@@ -528,7 +528,7 @@ def main():
 
         if args.status:
             port = args.port if args.port is not None else util.saved_setup_port(
-                saved_setup(), constants.DEFAULT_PORT)
+                saved_setup(), bc_data.DEFAULT_PORT)
             status = cli.load_companion(paths.STATUS_PATH, "bc_status_panel",
                                         "to show the status panel")
             status.run_status(sys.modules[__name__], port, args.no_gui)
@@ -628,7 +628,7 @@ def main():
         data_dir = config.get("dataDir") or util.default_model_folder(config)
         context_tokens = util.get_int_setting(config.get("context"), 0)
         kv_quant = str(config.get("kv") or ADAPTER.default_kv(variant))
-        port = util.get_int_setting(config.get("port"), constants.DEFAULT_PORT)
+        port = util.get_int_setting(config.get("port"), bc_data.DEFAULT_PORT)
         start_opencode = config.get("startOpencode") is not False and not state["no_opencode"]
 
         RUN.update({"variant": variant, "data_dir": data_dir, "context": context_tokens,
