@@ -444,6 +444,44 @@ def stop_server(console_mod=write_info):
 
 
 # ----------------------------------------------------------------------------------------------------
+# setup GUI dispatch
+# ----------------------------------------------------------------------------------------------------
+
+def run_setup_menu(state):
+    """GUI -Setup: open the setup window in its own process and return True;
+    the command finishes right away and the window lives on its own. False
+    means the caller should use the console menu instead."""
+    if state["no_gui"] or not cli.is_available():
+        return False
+
+    overrides = {}
+
+    if state["family"] or state["model"]:
+        overrides["variant"] = (state["family"], state["model"])
+    if state["data_dir_specified"]:
+        overrides["dataDir"] = state["data_dir"]
+    if state["context_specified"]:
+        overrides["context"] = state["context"]
+    if state["kv_specified"]:
+        overrides["kv"] = state["kv"]
+    if state["port_specified"]:
+        overrides["port"] = state["port"]
+    if state["isolation_specified"]:
+        overrides["isolation"] = state["isolation"]
+    if state["engine_isolation_specified"]:
+        overrides["engineIsolation"] = state["engine_isolation"]
+    if state["opencode_specified"]:
+        overrides["startOpencode"] = not state["no_opencode"]
+
+    menu = cli.load_setup()
+    cli.spawn_detached_gui(paths.MENU_PATH, {menu.CHILD_ENV: json.dumps(overrides)})
+
+    write_step("Setup window opened in the background - this command finished; press OK in "
+               "the window and the install runs in its own console window")
+    return True
+
+
+# ----------------------------------------------------------------------------------------------------
 # main
 # ----------------------------------------------------------------------------------------------------
 
@@ -590,6 +628,10 @@ def main():
         # setup parameters (menu or saved/flagged)
         # ------------------------------------------------------------------
         saved = saved_setup()
+
+        if args.setup and run_setup_menu(state):
+            close_session_resources()
+            sys.exit(0)
 
         if args.setup or not saved:
             config = cli.prompt_setup_params(spec, state)
