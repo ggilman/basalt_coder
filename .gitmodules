@@ -1,4 +1,4 @@
 [submodule "localcode_lib"]
 	Path = localcode_lib
-	Url = C:/Developer/basalt_coder/localcode_lib
+	url = https://github.com/ggilman/localcode_lib.git
 	Branch = main
