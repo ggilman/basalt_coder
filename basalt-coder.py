@@ -54,6 +54,8 @@ context.configure(ADAPTER)
 from localcode_lib import cli  # noqa: E402
 from localcode_lib import console  # noqa: E402
 from localcode_lib import constants  # noqa: E402
+from localcode_lib import integrity  # noqa: E402
+from localcode_lib import opencode as opencode_mod  # noqa: E402
 from localcode_lib import server as server_mod  # noqa: E402
 from localcode_lib import system  # noqa: E402
 from localcode_lib import util  # noqa: E402
@@ -68,17 +70,9 @@ from localcode_lib.console import (  # noqa: E402,F401
 IS_WINDOWS = paths.IS_WINDOWS
 SESSION_HOLD_ENV = cli.SESSION_HOLD_ENV or brand.get().env("SESSION_HOLD")
 
-OPENCODE_REPO = "anomalyco/opencode"
-RIPGREP_REPO = "BurntSushi/ripgrep"
-
 # disk-space math
 MARGIN = 1.15
 SLACK_GB = 1.0
-
-# OpenCode context/output limits
-DEFAULT_CONTEXT_LIMIT = 131072
-MAX_OUTPUT_LIMIT = 32768
-MIN_OUTPUT_LIMIT = 256
 
 
 # ----------------------------------------------------------------------------------------------------
@@ -179,36 +173,13 @@ def check_disk_space(variant, data_dir, console_mod):
 def record_model_fingerprint(variant, data_dir):
     """Record size+mtime of the downloaded pack (the download itself was
     verified against the exact byte count from the HF API)."""
-    recorded = util.read_json(paths.MODEL_INTEGRITY_PATH)
-    if not isinstance(recorded, dict):
-        recorded = {}
-    tag = ADAPTER.variant_tag(variant)
-    path = ADAPTER.model_path(variant, data_dir)
-    try:
-        stat = os.stat(path)
-    except OSError:
-        return
-    recorded[tag] = {"path": path, "size": stat.st_size, "mtime": stat.st_mtime}
-    try:
-        os.makedirs(paths.APP_DIR, exist_ok=True)
-        util.write_text_file(paths.MODEL_INTEGRITY_PATH, json.dumps(recorded, indent=2))
-    except OSError:
-        pass
+    integrity.record_fingerprints(ADAPTER.variant_tag(variant),
+                                  [ADAPTER.model_path(variant, data_dir)])
 
 
 def verify_model_fingerprint(variant, data_dir):
-    recorded = util.read_json(paths.MODEL_INTEGRITY_PATH)
-    if not isinstance(recorded, dict):
-        return True
-    entry = recorded.get(ADAPTER.variant_tag(variant))
-    if not isinstance(entry, dict):
-        return True
-    path = ADAPTER.model_path(variant, data_dir)
-    try:
-        stat = os.stat(path)
-    except OSError:
-        return False
-    return stat.st_size == entry.get("size") and abs(stat.st_mtime - entry.get("mtime", 0)) < 1.0
+    return integrity.verify_fingerprints(ADAPTER.variant_tag(variant),
+                                         [ADAPTER.model_path(variant, data_dir)])
 
 
 def opencode_version():
@@ -219,44 +190,8 @@ def opencode_version():
 def install_ripgrep():
     if os.path.isfile(paths.RG_EXE):
         return True
-    release = util.install_tool_from_release(
-        RIPGREP_REPO, None, paths.RG_ASSET_FILTER,
-        "rg.exe" if IS_WINDOWS else "rg", paths.RG_EXE,
-        "ripgrep", "install ripgrep from https://github.com/BurntSushi/ripgrep")
-    if release:
-        util.save_state({"RipgrepVersion": release.get("tag_name") or ""})
+    util.install_ripgrep()
     return os.path.isfile(paths.RG_EXE)
-
-
-def ensure_api_key(console_mod):
-    """The server key: generate on first use, rotate on the 90-day window."""
-    settings = server_mod.load_api_key_settings()
-    key = server_mod.load_api_key()
-
-    if not key:
-        key = server_mod.rotate_api_key()
-        if key:
-            server_mod.save_api_key_settings(useApiKey=True,
-                                             createdAt=int(time.time()))
-            console_mod.write_ok("generated a new API key for the local server "
-                                 "(stored in %s)" % paths.API_KEY_PATH)
-            return key
-        console_mod.write_warn("could not store an API key; the server will run without one")
-        return None
-
-    if settings.get("useApiKey") is False:
-        return None
-
-    created = util.get_int_setting(settings.get("createdAt"), 0)
-    rotate_days = util.get_int_setting(settings.get("rotateDays"),
-                                       server_mod.API_KEY_ROTATE_DEFAULT_DAYS)
-    if created and rotate_days > 0 and time.time() - created > rotate_days * 86400:
-        fresh = server_mod.rotate_api_key()
-        if fresh:
-            console_mod.write_ok("rotated the API key (older than %d days)" % rotate_days)
-            return fresh
-
-    return key
 
 
 def ram_stability_summary(spec, variant, context_tokens, kv_quant):
@@ -284,94 +219,40 @@ def ram_stability_summary(spec, variant, context_tokens, kv_quant):
 
 def write_opencode_config(port, api_key, context_limit):
     """The generated opencode.json pointing OpenCode at the local Basalt
-    endpoint. Owner-only on Windows like every secret-adjacent file."""
-    health = server_mod.engine_health(port) or {}
-    models = server_mod.engine_models(port)
+    endpoint, built by the shared library. Owner-only on Windows like every
+    secret-adjacent file."""
     # the OpenCode model id must match what /v1/models reports; /health's
     # "model" names the pack inside the container, which is not the API id
-    model_name = ""
-    for m in models:
-        model_name = str(m.get("id") or "").strip()
-        if model_name:
-            break
+    model_name = opencode_mod.first_served_model_id(port)
     if not model_name:
         fail("the server did not report a model id; is it fully loaded?",
              "Run bcode -Status to see the server's state.")
 
-    context_limit = int(health.get("max_context") or context_limit or DEFAULT_CONTEXT_LIMIT)
-    output_limit = max(MIN_OUTPUT_LIMIT, min(MAX_OUTPUT_LIMIT, context_limit // 4))
+    health = server_mod.engine_health(port) or {}
+    context_limit = int(health.get("max_context") or context_limit
+                        or opencode_mod.DEFAULT_CONTEXT_LIMIT)
 
-    display = model_name
-    if len(display) > 60:
-        display = display[:57] + "..."
-
-    config = {
-        "$schema": "https://opencode.ai/config.json",
-        "provider": {
-            "basalt": {
-                "npm": "@ai-sdk/openai-compatible",
-                "name": "%s (local)" % brand.get().engine_display,
-                "options": {
-                    "baseURL": "http://127.0.0.1:%d/v1" % port,
-                    "apiKey": api_key or "local",
-                },
-                "models": {
-                    model_name: {
-                        "name": "%s (local)" % display,
-                        "limit": {"context": context_limit, "output": output_limit},
-                    },
-                },
-            },
-        },
-        "model": "basalt/%s" % model_name,
-        "small_model": "basalt/%s" % model_name,
-        "enabled_providers": ["basalt"],
-        "share": "disabled",
-        "autoupdate": False,
-    }
+    config = opencode_mod.build_opencode_config(
+        "basalt",
+        "%s (local)" % brand.get().engine_display,
+        model_name,
+        "%s (local)" % model_name,
+        port, api_key, context_limit)
 
     try:
-        os.makedirs(paths.APP_DIR, exist_ok=True)
-        util.write_text_file(paths.OPENCODE_CFG, json.dumps(config, indent=2))
-        server_mod.protect_private_file(paths.OPENCODE_CFG)
+        opencode_mod.write_config_file(paths.OPENCODE_CFG, config)
     except OSError as exc:
         fail("could not write the OpenCode config (%s)" % exc)
 
     return model_name
 
 
-def launch_opencode(project_dir, api_key, port):
+def launch_opencode(project_dir):
     """Run OpenCode in the project folder; returns when it exits."""
-    env = dict(os.environ)
-    env["OPENCODE_CONFIG"] = paths.OPENCODE_CFG
-    # point OpenCode's config directory at our own app dir (strata-coder does
-    # the same): otherwise OpenCode also reads the user's global
-    # ~/.config/opencode config, and its provider/model settings win over the
-    # generated one - requests then go somewhere else entirely (the first-run
-    # 503 on 2026-12-10: the session used the user's Ollama at
-    # host.docker.internal:11434 instead of the local Basalt server)
-    env["OPENCODE_CONFIG_DIR"] = paths.APP_DIR
-    cfg = util.read_json(paths.OPENCODE_CFG)
-    if cfg is not None:
-        env["OPENCODE_CONFIG_CONTENT"] = json.dumps(cfg)
-    if os.path.isfile(paths.RG_EXE):
-        rg_dir = os.path.dirname(paths.RG_EXE)
-        env["PATH"] = rg_dir + os.pathsep + env.get("PATH", "")
-
-    console.write_step("Starting OpenCode in %s" % project_dir)
-    try:
-        proc = subprocess.Popen([paths.OPENCODE_EXE, "--standalone", project_dir], env=env)
-    except OSError as exc:
-        fail("could not start OpenCode (%s)" % exc,
-             "Run bcode -Setup to (re)install it.")
-    try:
-        proc.wait()
-    except KeyboardInterrupt:
-        proc.terminate()
-        try:
-            proc.wait(timeout=15)
-        except Exception:
-            pass
+    opencode_mod.launch_opencode(
+        project_dir, paths.OPENCODE_EXE, paths.OPENCODE_CFG, paths.APP_DIR,
+        rg_exe=paths.RG_EXE,
+        fail_hint="Run %s -Setup to (re)install it." % brand.get().alias)
 
 
 # ----------------------------------------------------------------------------------------------------
@@ -719,16 +600,8 @@ def main():
         if start_opencode:
             if not os.path.isfile(paths.OPENCODE_EXE):
                 write_step("Installing OpenCode")
-                release = util.install_tool_from_release(
-                    OPENCODE_REPO, None,
-                    ("opencode-windows-x64%s.zip" if IS_WINDOWS else "opencode-linux-x64%s.tar.gz")
-                    % ("-baseline" if spec.get("avx2") is False else ""),
-                    "opencode.exe" if IS_WINDOWS else "opencode",
-                    paths.OPENCODE_EXE, "opencode",
-                    "install OpenCode from https://opencode.ai")
-                if not release:
+                if not util.install_opencode(baseline=spec.get("avx2") is False):
                     fail("could not install OpenCode")
-                util.save_state({"OpenCodeVersion": release.get("tag_name") or ""})
             else:
                 write_skip("OpenCode is already installed")
 
@@ -759,7 +632,7 @@ def main():
             else:
                 fail("could not rotate the API key")
         else:
-            api_key = ensure_api_key(console)
+            api_key = server_mod.ensure_api_key()
 
         # ------------------------------------------------------------------
         # start the server
@@ -781,7 +654,7 @@ def main():
             model_name = write_opencode_config(port, api_key, context_tokens)
             write_ok("configured OpenCode for model %s" % model_name)
             try:
-                launch_opencode(os.getcwd(), api_key, port)
+                launch_opencode(os.getcwd())
             finally:
                 write_step("Stopping the %s server" % brand.get().engine_display)
                 stop_server(write_info)
