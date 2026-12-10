@@ -53,8 +53,9 @@ cd D:\path\to\my-project
 bcode
 ```
 
-`bcode` starts the server if needed and opens OpenCode in the current folder; when you quit OpenCode the server
-stops and RAM/VRAM are freed. If **Start OpenCode** is unchecked in the setup menu, `bcode` instead ends with a
+`bcode` starts the server if needed, waits for the model to load (a large pack takes several minutes), and opens
+OpenCode in the current folder; when you quit OpenCode the server stops and RAM/VRAM are freed. If **Start OpenCode**
+is unchecked in the setup menu, `bcode` instead ends with a
 small window holding the server — the window names the endpoint (`http://127.0.0.1:<port>/v1`, callable as an
 OpenAI/Anthropic API) and Close stops the server.
 

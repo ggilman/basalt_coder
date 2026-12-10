@@ -455,6 +455,15 @@ class BasaltAdapter(engine_base.EngineAdapter):
     def health_is_ours(self, health):
         return isinstance(health, dict) and health.get("service") == "basalt"
 
+    def health_ready(self, health):
+        # `basalt serve` listens before the weights load, and /v1/models lists
+        # every configured model loaded or not - so a model listing says
+        # nothing about the load, and the generic heuristic would declare the
+        # server ready while the weights are still streaming in (OpenCode then
+        # opens mid-load). /health's loaded flag is the verdict: the weights
+        # are resident once it is true.
+        return bool(health.get("loaded"))
+
     def server_process_names(self):
         # container route: discovery goes through find_server_processes()
         return ["docker.exe"]
