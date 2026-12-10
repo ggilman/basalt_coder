@@ -143,6 +143,9 @@ class BasaltAdapter(engine_base.EngineAdapter):
     def default_context(self):
         return 0  # Basalt's default: the engine picks 8,192
 
+    def default_port(self):
+        return bc_data.DEFAULT_PORT
+
     # --- model files ---------------------------------------------------------
 
     def model_path(self, variant, data_dir):
